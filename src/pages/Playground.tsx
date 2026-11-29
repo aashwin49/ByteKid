@@ -30,8 +30,8 @@ interface PlaygroundProps {
 const challenges: ChallengeDef[] = [
   {
     title: "Hello World",
-    description: "Print 'Hello World' to the console.",
-    starterCode: `// Print "Hello World" to the console\n`,
+    description: "Print 'Hello World' to the console using console.log().",
+    starterCode: `// Use console.log("...") to print in JavaScript\n`,
     testCases: [{ input: "", expected: "Hello World" }],
   },
   {
@@ -167,12 +167,37 @@ export default function Playground({ points, setPoints }: PlaygroundProps) {
           log: (...args: unknown[]) => logs.push(args.map(formatLogArg).join(" ")),
         };
 
+        const blockedBrowserFn = (name: string, hint?: string) => () => {
+          throw new Error(hint ?? `${name}() is disabled in the playground.`);
+        };
+
         try {
-          const runner = new Function(
+          const createRunner = new Function(
             "console",
-            `"use strict";\n${code}\n${test.input}`
+            "print",
+            "alert",
+            "confirm",
+            "prompt",
+            "open",
+            "close",
+            `return function () { "use strict";\n${code}\n${test.input}\n};`
           );
-          runner(sandboxConsole);
+          const runner = createRunner(
+            sandboxConsole,
+            blockedBrowserFn(
+              "print",
+              "Use console.log(...) instead of print(...) in JavaScript."
+            ),
+            blockedBrowserFn(
+              "alert",
+              "Use console.log(...) instead of alert(...) in the playground."
+            ),
+            blockedBrowserFn("confirm"),
+            blockedBrowserFn("prompt"),
+            blockedBrowserFn("open"),
+            blockedBrowserFn("close")
+          );
+          runner();
         } catch (error: unknown) {
           testError = error instanceof Error ? error.message : String(error);
           allPassed = false;
@@ -310,7 +335,7 @@ export default function Playground({ points, setPoints }: PlaygroundProps) {
 
       <section className="editor-container">
         <div className="editor-header">
-          <h3>Your Code</h3>
+          <h3>Your Code · JavaScript</h3>
           <span>
             {challenge.testCases.length}{" "}
             {challenge.testCases.length === 1 ? "test" : "tests"}
