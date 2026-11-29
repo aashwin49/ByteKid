@@ -1,6 +1,7 @@
 // src/pages/LandingPage.tsx
 import React from "react";
 import { Link } from "react-router-dom";
+import { Code2, Trophy, Users } from "lucide-react";
 
 export default function LandingPage() {
   return (
@@ -19,17 +20,23 @@ export default function LandingPage() {
 
       <section className="features">
         <div className="feature-card">
-          <i className="fas fa-code"></i>
+          <div className="feature-icon" aria-hidden="true">
+            <Code2 size={22} />
+          </div>
           <h3>Interactive Playground</h3>
           <p>Practice coding with instant feedback and test cases.</p>
         </div>
         <div className="feature-card">
-          <i className="fas fa-trophy"></i>
+          <div className="feature-icon" aria-hidden="true">
+            <Trophy size={22} />
+          </div>
           <h3>Earn Points & Badges</h3>
           <p>Level up as you complete challenges and unlock badges.</p>
         </div>
         <div className="feature-card">
-          <i className="fas fa-users"></i>
+          <div className="feature-icon" aria-hidden="true">
+            <Users size={22} />
+          </div>
           <h3>Compete on Leaderboards</h3>
           <p>Challenge your friends and climb the ranks!</p>
         </div>

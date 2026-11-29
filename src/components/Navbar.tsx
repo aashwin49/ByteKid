@@ -12,10 +12,9 @@ function Navbar({ points, badge }: NavbarProps) {
   return (
     <header>
       <div className="container header-content">
-        <div className="logo">
-          <i className="fas fa-laptop-code"></i>
+        <Link to="/" className="logo">
           <span>ByteKid</span>
-        </div>
+        </Link>
 
         <nav>
           <ul>

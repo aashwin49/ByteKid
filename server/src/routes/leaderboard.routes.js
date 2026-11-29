@@ -1,5 +1,5 @@
 import express from "express";
-import { getDemoProgress } from "../controllers/progress.controller.js";
+import { getAllDemoProgress, getDemoProgress } from "../controllers/progress.controller.js";
 
 const router = express.Router();
 
@@ -10,12 +10,31 @@ const demoPlayers = [
 ];
 
 router.get("/", (req, res) => {
-  const progress = getDemoProgress();
-  const players = [...demoPlayers, {
-    name: progress.name || "You",
-    points: progress.points || 0,
-    isCurrentPlayer: true,
-  }];
+  const current = getDemoProgress();
+  const savedPlayers = getAllDemoProgress();
+  const byName = new Map();
+
+  for (const player of demoPlayers) {
+    byName.set(player.name, { ...player });
+  }
+
+  for (const saved of savedPlayers) {
+    byName.set(saved.name, {
+      name: saved.name,
+      points: saved.points,
+      isCurrentPlayer: saved.name === current.name,
+    });
+  }
+
+  if (!byName.has(current.name)) {
+    byName.set(current.name, {
+      name: current.name || "You",
+      points: current.points || 0,
+      isCurrentPlayer: true,
+    });
+  }
+
+  const players = Array.from(byName.values());
 
   res.json(
     players

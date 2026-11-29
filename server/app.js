@@ -25,7 +25,7 @@ app.use(
         return;
       }
 
-      callback(new Error("Origin not allowed by CORS"));
+      callback(null, false);
     },
     credentials: true,
   })

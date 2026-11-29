@@ -20,11 +20,17 @@ export default function Leaderboard({ points }: LeaderboardProps) {
 
     const loadLeaderboard = async () => {
       setStatus("Loading leaderboard...");
-      const data = await fetchLeaderboard();
+      const { entries, synced, localOnly } = await fetchLeaderboard();
 
       if (isMounted) {
-        setPlayers(data);
-        setStatus("Leaderboard ready");
+        setPlayers(entries);
+        if (synced) {
+          setStatus("Leaderboard synced with server");
+        } else if (localOnly) {
+          setStatus("Showing local rankings");
+        } else {
+          setStatus("Backend offline — showing local rankings");
+        }
       }
     };
 
@@ -38,7 +44,9 @@ export default function Leaderboard({ points }: LeaderboardProps) {
   const sortedPlayers = useMemo(() => {
     const playerName = getPlayerName();
     const localProgress = loadLocalProgress();
-    const mergedPlayers = players.filter((player) => player.name !== playerName);
+    const mergedPlayers = players.filter(
+      (player) => !player.isCurrentPlayer && player.name !== playerName
+    );
 
     mergedPlayers.push({
       name: playerName,
@@ -62,7 +70,7 @@ export default function Leaderboard({ points }: LeaderboardProps) {
       <div className="leaderboard-list">
         {sortedPlayers.map((player) => (
           <article
-            key={player.name}
+            key={`${player.isCurrentPlayer ? "self" : "player"}-${player.name}-${player.rank}`}
             className={`leaderboard-row ${player.isCurrentPlayer ? "current-player" : ""}`}
           >
             <div className="rank-badge">#{player.rank}</div>

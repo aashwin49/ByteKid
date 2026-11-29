@@ -1,8 +1,11 @@
 import React, { useEffect, useState } from "react";
 import getBadge from "../getBadge";
 import {
+  clearSavedCodeMap,
   getPlayerName,
   loadLocalProgress,
+  loadSavedCodeMap,
+  saveCodeMap,
   saveLocalProgress,
   syncProgress,
 } from "../services/progressApi";
@@ -28,7 +31,7 @@ const challenges: ChallengeDef[] = [
   {
     title: "Hello World",
     description: "Print 'Hello World' to the console.",
-    starterCode: `console.log("Hello World");`,
+    starterCode: `// Print "Hello World" to the console\n`,
     testCases: [{ input: "", expected: "Hello World" }],
   },
   {
@@ -36,8 +39,10 @@ const challenges: ChallengeDef[] = [
     description: "Create a function add(a, b) that returns their sum.",
     starterCode: `function add(a, b) {\n  // Your code here\n}`,
     testCases: [
-      { input: "console.log(add(2,3));", expected: "5" },
-      { input: "console.log(add(-10,15));", expected: "5" },
+      { input: "console.log(add(2, 3));", expected: "5" },
+      { input: "console.log(add(-10, 15));", expected: "5" },
+      { input: "console.log(add(0, 0));", expected: "0" },
+      { input: "console.log(add(7, 8));", expected: "15" },
     ],
   },
   {
@@ -47,6 +52,7 @@ const challenges: ChallengeDef[] = [
     testCases: [
       { input: `console.log(reverseString("hello"));`, expected: "olleh" },
       { input: `console.log(reverseString("ByteKid"));`, expected: "diKetyB" },
+      { input: `console.log(reverseString("12345"));`, expected: "54321" },
     ],
   },
   {
@@ -54,8 +60,10 @@ const challenges: ChallengeDef[] = [
     description: "Implement factorial(n) to compute factorial of n.",
     starterCode: `function factorial(n) {\n  // Your code here\n}`,
     testCases: [
-      { input: "console.log(factorial(5));", expected: "120" },
       { input: "console.log(factorial(0));", expected: "1" },
+      { input: "console.log(factorial(1));", expected: "1" },
+      { input: "console.log(factorial(4));", expected: "24" },
+      { input: "console.log(factorial(5));", expected: "120" },
     ],
   },
   {
@@ -65,26 +73,66 @@ const challenges: ChallengeDef[] = [
     testCases: [
       { input: `console.log(isPalindrome("madam"));`, expected: "true" },
       { input: `console.log(isPalindrome("hello"));`, expected: "false" },
+      { input: `console.log(isPalindrome("racecar"));`, expected: "true" },
     ],
   },
 ];
 
+const buildInitialCodeMap = (): Record<number, string> => {
+  const saved = loadSavedCodeMap();
+  const initialMap: Record<number, string> = {};
+  challenges.forEach((item, index) => {
+    initialMap[index] = saved[index] ?? item.starterCode;
+  });
+  return initialMap;
+};
+
+const formatLogArg = (arg: unknown): string => {
+  if (typeof arg === "object" && arg !== null) {
+    try {
+      return JSON.stringify(arg);
+    } catch {
+      return String(arg);
+    }
+  }
+  return String(arg);
+};
+
 export default function Playground({ points, setPoints }: PlaygroundProps) {
-  const [code, setCode] = useState<string>(challenges[0].starterCode);
+  const [codeByChallenge, setCodeByChallenge] = useState<Record<number, string>>(
+    buildInitialCodeMap
+  );
   const [output, setOutput] = useState<string>("");
   const [currentChallenge, setCurrentChallenge] = useState<number>(0);
-  const [completedChallenges, setCompletedChallenges] = useState<number[]>([]);
-  const [syncStatus, setSyncStatus] = useState<string>("Saved locally");
+  const [completedChallenges, setCompletedChallenges] = useState<number[]>(() =>
+    loadLocalProgress().completedChallenges.filter(
+      (idx) => idx >= 0 && idx < challenges.length
+    )
+  );
+  const [syncStatus, setSyncStatus] = useState<string>("Saved locally in browser");
+  const [isRunning, setIsRunning] = useState<boolean>(false);
 
   useEffect(() => {
     const saved = loadLocalProgress();
-    setCompletedChallenges(saved.completedChallenges);
+    const validCompleted = saved.completedChallenges.filter(
+      (idx) => idx >= 0 && idx < challenges.length
+    );
+    setCompletedChallenges(validCompleted);
     setPoints(saved.points);
     getPlayerName();
   }, [setPoints]);
 
   const challenge = challenges[currentChallenge];
+  const code = codeByChallenge[currentChallenge] ?? challenge.starterCode;
   const progress = (completedChallenges.length / challenges.length) * 100;
+
+  const updateCurrentCode = (nextCode: string) => {
+    setCodeByChallenge((prev) => {
+      const updated = { ...prev, [currentChallenge]: nextCode };
+      saveCodeMap(updated);
+      return updated;
+    });
+  };
 
   const saveProgress = async (nextPoints: number, nextCompletedChallenges: number[]) => {
     const progressData = {
@@ -94,60 +142,94 @@ export default function Playground({ points, setPoints }: PlaygroundProps) {
 
     saveLocalProgress(progressData);
     const result = await syncProgress(progressData);
-    setSyncStatus(result.offline ? "Saved locally - backend offline" : "Synced to leaderboard");
+    if (!result.offline) {
+      setSyncStatus("Synced to leaderboard");
+    } else if (result.localOnly) {
+      setSyncStatus("Saved locally in browser");
+    } else {
+      setSyncStatus("Saved locally (backend offline)");
+    }
   };
 
   const runCode = async () => {
-    const results: string[] = [];
-    let allPassed = true;
+    if (isRunning) return;
+    setIsRunning(true);
 
-    challenge.testCases.forEach((test, index) => {
-      const logs: string[] = [];
-      const oldLog = console.log;
-      console.log = (...args: any[]) => logs.push(args.join(" "));
+    try {
+      const results: string[] = [];
+      let allPassed = true;
 
-      try {
-        // eslint-disable-next-line no-eval
-        eval(`${code}\n${test.input}`);
-      } catch (error: any) {
-        logs.push(`Error: ${error.message}`);
-        allPassed = false;
-      } finally {
-        console.log = oldLog;
+      challenge.testCases.forEach((test, index) => {
+        const logs: string[] = [];
+        let testError: string | null = null;
+        const sandboxConsole = {
+          ...console,
+          log: (...args: unknown[]) => logs.push(args.map(formatLogArg).join(" ")),
+        };
+
+        try {
+          const runner = new Function(
+            "console",
+            `"use strict";\n${code}\n${test.input}`
+          );
+          runner(sandboxConsole);
+        } catch (error: unknown) {
+          testError = error instanceof Error ? error.message : String(error);
+          allPassed = false;
+        }
+
+        if (testError !== null) {
+          results.push(`Test ${index + 1} failed: Error: ${testError}`);
+          return;
+        }
+
+        const actual = logs.join("\n").trim();
+
+        if (actual === test.expected) {
+          results.push(`Test ${index + 1} passed`);
+        } else {
+          results.push(
+            `Test ${index + 1} failed: expected "${test.expected}", got "${actual}"`
+          );
+          allPassed = false;
+        }
+      });
+
+      if (allPassed && !completedChallenges.includes(currentChallenge)) {
+        const nextCompletedChallenges = [...completedChallenges, currentChallenge];
+        const nextPoints = points + 10;
+
+        setCompletedChallenges(nextCompletedChallenges);
+        setPoints(nextPoints);
+        await saveProgress(nextPoints, nextCompletedChallenges);
+        results.push("Challenge complete. +10 points added to the leaderboard.");
+      } else if (allPassed) {
+        results.push("Challenge already completed. Your leaderboard score is unchanged.");
       }
 
-      const actual = logs.join("\n").trim();
-
-      if (actual === test.expected) {
-        results.push(`Test ${index + 1} passed`);
-      } else {
-        results.push(`Test ${index + 1} failed: expected "${test.expected}", got "${actual}"`);
-        allPassed = false;
-      }
-    });
-
-    if (allPassed && !completedChallenges.includes(currentChallenge)) {
-      const nextCompletedChallenges = [...completedChallenges, currentChallenge];
-      const nextPoints = points + 10;
-
-      setCompletedChallenges(nextCompletedChallenges);
-      setPoints(nextPoints);
-      await saveProgress(nextPoints, nextCompletedChallenges);
-      results.push("Challenge complete. +10 points added to the leaderboard.");
-    } else if (allPassed) {
-      results.push("Challenge already completed. Your leaderboard score is unchanged.");
+      setOutput(results.join("\n"));
+    } finally {
+      setIsRunning(false);
     }
+  };
 
-    setOutput(results.join("\n"));
+  const resetCurrentCode = () => {
+    updateCurrentCode(challenge.starterCode);
+    setOutput("");
   };
 
   const resetProgress = async () => {
     if (window.confirm("Reset all progress?")) {
       const nextCompletedChallenges: number[] = [];
+      clearSavedCodeMap();
+      const resetMap: Record<number, string> = {};
+      challenges.forEach((item, index) => {
+        resetMap[index] = item.starterCode;
+      });
+      setCodeByChallenge(resetMap);
       setCompletedChallenges(nextCompletedChallenges);
       setPoints(0);
       setCurrentChallenge(0);
-      setCode(challenges[0].starterCode);
       setOutput("Progress reset.");
       await saveProgress(0, nextCompletedChallenges);
     }
@@ -205,7 +287,6 @@ export default function Playground({ points, setPoints }: PlaygroundProps) {
               } ${currentChallenge === index ? "active-challenge" : ""}`}
               onClick={() => {
                 setCurrentChallenge(index);
-                setCode(item.starterCode);
                 setOutput("");
               }}
               type="button"
@@ -230,19 +311,30 @@ export default function Playground({ points, setPoints }: PlaygroundProps) {
       <section className="editor-container">
         <div className="editor-header">
           <h3>Your Code</h3>
-          <span>{challenge.testCases.length} tests</span>
+          <span>
+            {challenge.testCases.length}{" "}
+            {challenge.testCases.length === 1 ? "test" : "tests"}
+          </span>
         </div>
         <textarea
           className="editor"
           value={code}
-          onChange={(event) => setCode(event.target.value)}
+          onChange={(event) => updateCurrentCode(event.target.value)}
           spellCheck="false"
         />
       </section>
 
       <div className="actions">
-        <button className="btn btn-run" onClick={runCode} type="button">
+        <button
+          className="btn btn-run"
+          onClick={runCode}
+          disabled={isRunning}
+          type="button"
+        >
           ▶ Run Tests
+        </button>
+        <button className="btn btn-secondary" onClick={resetCurrentCode} type="button">
+          Reset Code
         </button>
         <button className="btn btn-reset" onClick={resetProgress} type="button">
           Reset Progress
@@ -255,7 +347,9 @@ export default function Playground({ points, setPoints }: PlaygroundProps) {
         </div>
         <div className="console-content">
           {output ? (
-            output.split("\n").map((line) => <p key={line}>{line}</p>)
+            output.split("\n").map((line, index) => (
+              <p key={`${index}-${line}`}>{line}</p>
+            ))
           ) : (
             <p>Run tests to see output...</p>
           )}

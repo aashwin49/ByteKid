@@ -75,6 +75,7 @@ header {
   color: var(--primary-dark);
   font-size: 1.35rem;
   font-weight: 800;
+  text-decoration: none;
 }
 
 .logo i,
@@ -147,19 +148,22 @@ nav a.active {
   display: grid;
   min-height: 340px;
   align-content: center;
+  justify-items: start;
   gap: 18px;
   border-bottom: 1px solid var(--line);
+  padding-bottom: 32px;
 }
 
 .hero-title {
   max-width: 760px;
   color: var(--ink);
   font-size: clamp(2.4rem, 6vw, 4.8rem);
-  line-height: 1;
+  line-height: 1.05;
 }
 
 .hero-title .brand {
   color: var(--primary-dark);
+  white-space: nowrap;
 }
 
 .hero-subtitle {
@@ -207,6 +211,18 @@ nav a.active {
   background: #ffe4e6;
 }
 
+.btn-secondary {
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.btn-secondary:hover {
+  background: var(--soft);
+  border-color: var(--primary);
+  color: var(--primary-dark);
+}
+
 .features,
 .stats-grid,
 .challenge-cards {
@@ -236,7 +252,8 @@ nav a.active {
   padding: 24px;
 }
 
-.feature-card i {
+.feature-card i,
+.feature-icon {
   display: grid;
   width: 44px;
   height: 44px;
@@ -517,6 +534,40 @@ nav a.active {
 .leaderboard-row > strong {
   font-size: 1.1rem;
   white-space: nowrap;
+}
+
+.not-found-page {
+  width: min(640px, calc(100% - 32px));
+  margin: 0 auto;
+  padding: 72px 0;
+}
+
+.not-found-card {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  box-shadow: 0 16px 40px rgba(21, 34, 56, 0.07);
+  padding: 36px;
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+}
+
+.not-found-card h1 {
+  color: var(--ink);
+  font-size: clamp(1.9rem, 4vw, 2.8rem);
+  line-height: 1.1;
+}
+
+.not-found-card p {
+  color: var(--muted);
+}
+
+.not-found-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 8px;
 }
 
 footer {
